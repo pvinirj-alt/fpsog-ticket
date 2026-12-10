@@ -8,6 +8,8 @@ const {
   StringSelectMenuBuilder,
   ButtonBuilder,
   ButtonStyle,
+  MessageFlags,
+  OverwriteType,
   PermissionFlagsBits,
   ChannelType,
   Events,
@@ -122,7 +124,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
     if (interaction.isRepliable() && !interaction.replied && !interaction.deferred) {
       await interaction.reply({
         content: 'Ocorreu um erro ao processar sua solicitação. Tente novamente.',
-        ephemeral: true,
+        flags: MessageFlags.Ephemeral,
       }).catch(() => {});
     }
   }
@@ -131,7 +133,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
 // ---------- Criação de ticket ----------
 
 async function handleTicketCreate(interaction) {
-  await interaction.deferReply({ ephemeral: true });
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
   const categoryValue = interaction.values[0];
   const category = config.categories.find((c) => c.value === categoryValue);
@@ -152,7 +154,11 @@ async function handleTicketCreate(interaction) {
     });
   }
 
-  const staffRoleId = process.env.STAFF_ROLE_ID;
+  const staffRoleId = '1561468812207980634';
+  const staffRole = await guild.roles.fetch(staffRoleId);
+  if (!staffRole) {
+    return interaction.editReply({ content: 'O cargo de suporte configurado não foi encontrado neste servidor.' });
+  }
   const parentId = process.env.TICKET_CATEGORY_ID || undefined;
 
   const overwrites = [
@@ -162,6 +168,7 @@ async function handleTicketCreate(interaction) {
     },
     {
       id: interaction.user.id,
+      type: OverwriteType.Member,
       allow: [
         PermissionFlagsBits.ViewChannel,
         PermissionFlagsBits.SendMessages,
@@ -171,17 +178,16 @@ async function handleTicketCreate(interaction) {
     },
   ];
 
-  if (staffRoleId) {
-    overwrites.push({
-      id: staffRoleId,
-      allow: [
-        PermissionFlagsBits.ViewChannel,
-        PermissionFlagsBits.SendMessages,
-        PermissionFlagsBits.ReadMessageHistory,
-        PermissionFlagsBits.ManageChannels,
-      ],
-    });
-  }
+  overwrites.push({
+    id: staffRole.id,
+    type: OverwriteType.Role,
+    allow: [
+      PermissionFlagsBits.ViewChannel,
+      PermissionFlagsBits.SendMessages,
+      PermissionFlagsBits.ReadMessageHistory,
+      PermissionFlagsBits.ManageChannels,
+    ],
+  });
 
   const channelName = `${category.value}-${sanitizeName(interaction.user.username)}`.slice(0, 90);
 
@@ -201,7 +207,7 @@ async function handleTicketCreate(interaction) {
     .setTimestamp();
 
   await channel.send({
-    content: staffRoleId ? `<@${interaction.user.id}> <@&${staffRoleId}>` : `<@${interaction.user.id}>`,
+    content: `<@${interaction.user.id}> <@&${staffRoleId}>`,
     embeds: [embed],
     components: [buildCloseRow()],
   });
