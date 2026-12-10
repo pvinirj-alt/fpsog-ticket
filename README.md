@@ -17,7 +17,6 @@ Bot de Discord que envia um painel com embed + menu dropdown de categorias (igua
    - `CLIENT_ID`: Application ID do bot.
    - `GUILD_ID`: ID do seu servidor (não usado no código por padrão, mas deixado para referência/expansão).
    - `TICKET_CATEGORY_ID`: ID da categoria do Discord onde os canais de ticket serão criados (opcional).
-   - `STAFF_ROLE_ID`: ID do cargo de staff que terá acesso aos tickets.
    - `LOG_CHANNEL_ID`: ID do canal para onde vai o log de tickets fechados (opcional).
 
 3. No Developer Portal, habilite em "Bot":
