@@ -286,7 +286,7 @@ function desk(db, client, log, report) {
       action === "remove"
     ) {
       const id = action === "take" ? user.id : /^<@!?(\d+)>$/.exec(note)?.[1];
-      if (!id || id === t.owner || id === client.user.id)
+      if (!id || (action !== "take" && id === t.owner) || id === client.user.id)
         return respond("Mencione outro membro do servidor.");
       if (action === "take" && t.agent)
         return respond("Responsável atual: <@" + t.agent + ">.");

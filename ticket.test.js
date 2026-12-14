@@ -290,3 +290,26 @@ test("migração mantém o protocolo e aceita reinicialização", () => {
   assert.equal(copy.active("3").id, 1);
   copy.close();
 });
+test("atendente assume o próprio ticket por comando e botão", async () => {
+  const { onMessage } = require("./index");
+  await interact(interaction("new:parceria", null, "8", true));
+  const ch = g.channels.cache.last();
+  const ticket = () => db.active(ch.id);
+  ch.send = async (data) => data.content;
+  const send = (content, team = true) =>
+    onMessage({
+      content,
+      channel: ch,
+      author: { id: "8" },
+      member: { permissions: { has: () => team } },
+    });
+  await send("!assumir", false);
+  assert.equal(ticket().agent, null);
+  await send("!assumir");
+  assert.equal(ticket().agent, "8");
+  await send("!liberar");
+  assert.equal(ticket().agent, null);
+  await interact(interaction("take:" + ticket().id, ch, "8", true));
+  assert.equal(ticket().agent, "8");
+  assert.match(await send("!remover <@8>"), /outro membro/);
+});
