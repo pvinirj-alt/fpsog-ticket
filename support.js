@@ -10,7 +10,11 @@ function database(path) {
       "CREATE UNIQUE INDEX IF NOT EXISTS active ON tickets(guild,owner,kind) WHERE closed IS NULL;" +
       "CREATE INDEX IF NOT EXISTS idle ON tickets(last) WHERE closed IS NULL;",
   );
+  const activity = db.prepare(
+    "UPDATE tickets SET last=?,warned=NULL WHERE channel=? AND closed IS NULL AND (warned IS NOT NULL OR last<=?)",
+  );
   return {
+    touch: (now, id) => activity.run(now, id, now - 30000),
     run: (sql, ...args) => db.prepare(sql).run(...args),
     one: (sql, ...args) => db.prepare(sql).get(...args),
     all: (sql, ...args) => db.prepare(sql).all(...args),
@@ -87,6 +91,67 @@ function panel(g) {
     ],
   };
 }
+function channelName(value) {
+  return (value || "")
+    .normalize("NFKD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}_]+/gu, "-")
+    .slice(0, 80)
+    .replace(/^-+|-+$/g, "");
+}
+function label(g, name, text) {
+  const e = emoji(g, name).emoji;
+  return e
+    ? "<" + (e.animated ? "a" : "") + ":" + e.name + ":" + e.id + "> " + text
+    : text;
+}
+function brand(g, t) {
+  const icon_url = g.iconURL?.({ size: 64 });
+  return {
+    name: "FPS OG   /   Atendimento #" + t.id,
+    ...(icon_url ? { icon_url } : {}),
+  };
+}
+function reminder(ch, t, agent, note) {
+  const g = ch.guild;
+  return {
+    embeds: [
+      {
+        author: brand(g, t),
+        color: 0xe9b652,
+        title: label(g, "pending", "A equipe aguarda sua resposta"),
+        description:
+          "Olá, <@" +
+          t.owner +
+          ">! Volte ao seu ticket para continuar o atendimento." +
+          (note ? "\n\n**Mensagem da equipe**\n" + note : ""),
+        fields: [
+          {
+            name: label(g, "ticket", "Assunto"),
+            value: category(t.kind)[1],
+            inline: true,
+          },
+          {
+            name: label(g, "support", "Enviado por"),
+            value: "<@" + agent + ">",
+            inline: true,
+          },
+        ],
+        footer: { text: "Responda no canal privado do servidor." },
+      },
+    ],
+    components: [
+      row({
+        type: 2,
+        style: 5,
+        label: "Voltar ao atendimento",
+        url: ch.url,
+        ...emoji(g, "refresh"),
+      }),
+    ],
+  };
+}
 function card(g, t) {
   const action = (name, label, icon, style) => ({
     ...button(name + ":" + t.id, label, style),
@@ -96,26 +161,44 @@ function card(g, t) {
     embeds: [
       {
         color: t.urgent ? 0xe59b35 : 0x161719,
-        title: "Atendimento #" + t.id + "  •  " + category(t.kind)[1],
-        description: t.request,
+        author: brand(g, t),
+        title: label(g, category(t.kind)[3], category(t.kind)[1]),
+        description:
+          "Olá, <@" +
+          t.owner +
+          ">! " +
+          (t.agent
+            ? "Seu atendimento está com <@" + t.agent + ">."
+            : "Recebemos sua solicitação. A equipe vai responder aqui."),
         fields: [
-          { name: "Cliente", value: "<@" + t.owner + ">", inline: true },
+          { name: label(g, "ticket", "Sua solicitação"), value: t.request },
           {
-            name: "Responsável",
-            value: t.agent ? "<@" + t.agent + ">" : "Aguardando equipe",
+            name: label(g, t.agent ? "success_green" : "pending", "Status"),
+            value: t.agent ? "Em atendimento" : "Na fila",
             inline: true,
           },
           {
-            name: "Prioridade",
+            name: label(g, "warning_yellow", "Prioridade"),
             value: t.urgent ? "Alta" : "Normal",
             inline: true,
+          },
+          {
+            name: label(g, "support", "Abertura"),
+            value: "<t:" + Math.floor(t.opened / 1000) + ":R>",
+            inline: true,
+          },
+          {
+            name: label(g, "secure", "Canal privado"),
+            value:
+              "Se precisar, anexe uma captura de tela. Oculte senhas e chaves antes de enviar.",
           },
         ],
         footer: {
           text:
             "FPS OG  •  " +
-            (t.agent ? "Em atendimento" : "Na fila") +
-            (t.previous ? "  •  Retomada de #" + t.previous : ""),
+            (t.previous
+              ? "Retomada de #" + t.previous
+              : "Use Encerrar quando a dúvida for resolvida."),
         },
       },
     ],
@@ -128,7 +211,7 @@ function card(g, t) {
           t.urgent ? "Normalizar" : "Priorizar",
           "warning_yellow",
         ),
-        action("close", "Encerrar", "secure", 4),
+        action("close", "Encerrar", "cancel_red", 4),
       ),
     ],
   };
@@ -206,6 +289,9 @@ async function history(channel) {
   };
 }
 module.exports = {
+  channelName,
+  reminder,
+  label,
   hour,
   category,
   database,

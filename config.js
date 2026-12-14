@@ -1,5 +1,9 @@
 const env = process.env;
 module.exports = {
+  commands:
+    process.env.TICKET_COMMANDS === "true" ||
+    (process.env.TICKET_TRANSCRIPTS === "true" &&
+      process.env.TICKET_COMMANDS !== "false"),
   staff: env.STAFF_ROLE_ID?.trim() || "1561468812207980634",
   parent: env.TICKET_CATEGORY_ID?.trim() || undefined,
   log: env.LOG_CHANNEL_ID?.trim(),

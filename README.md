@@ -16,3 +16,11 @@ Use Node 22.13+ (recomendado 24), npm ci, npm test e npm start. Uma única inst�
 Um ticket por cliente e categoria. A equipe assume, prioriza e pode avisar o cliente a cada cinco minutos. Cliente ou equipe encerram com motivo. Com mensagens privadas bloqueadas o canal permanece aberto. Oriente o cliente a liberar mensagens e tente novamente. Se necessário, a equipe pode remover o canal manualmente sem recibo.
 
 O resumo privado permite avaliar uma vez e abrir um canal vinculado em até 24 h com o pedido original. A conversa anterior não é reproduzida. Prioridade é uma marcação visual. A cada 15 minutos o bot verifica até 20 tickets vencidos, avisa após 24 h sem atividade e encerra após mais 24 h sem resposta. O texto do pedido, motivo e comentário é removido do SQLite após 30 dias do fechamento. IDs, datas e notas ficam para estatísticas. Mensagens no Discord seguem a retenção do servidor.
+
+## Atalhos no canal do ticket
+
+Ative Message Content Intent no Discord Developer Portal em Bot antes de definir TICKET_COMMANDS=true no Railway. Se os históricos já estiverem ativos, os comandos também ficam ativos, salvo TICKET_COMMANDS=false. Não é necessário ativar históricos.
+
+- Cliente e equipe podem usar !ajuda e !fechar [motivo]. O fechamento por texto é imediato e envia o resumo privado.
+- Equipe pode usar !assumir, !prioridade (alterna alta e normal), !nome novo nome ou !renomear novo nome e !avisar [mensagem]. Avisos têm intervalo de cinco minutos por ticket.
+- Novos canais usam categoria e nome de usuário. A identificação interna continua pelo ID do canal. Os atalhos só funcionam em canais registrados no banco com o tópico original.

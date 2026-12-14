@@ -125,3 +125,46 @@ test("histórico escapa HTML", async () => {
   });
   assert.match(file.attachment.toString(), /&lt;script&gt;/);
 });
+
+test("atalhos, canal com nome, aviso personalizado, limites e permissões", async () => {
+  const { onMessage } = require("./index");
+  cfg.commands = true;
+  const i = interaction("new:compras");
+  i.user.username = "Vini.FPS";
+  await interact(i);
+  const ch = g.channels.cache.last();
+  ch.url = "https://discord.com/channels/1/" + ch.id;
+  assert.equal(ch.name, "compras-vini-fps");
+  ch.setName = async (name) => (ch.name = name);
+  ch.send = async (data) => data.content;
+  const msg = (content, id = "3") =>
+    onMessage({
+      content,
+      author: { id },
+      channel: ch,
+      member: { permissions: { has: () => id === "3" } },
+    });
+  await msg("!nome invasao", "2");
+  assert.equal(ch.name, "compras-vini-fps");
+  await msg("!nome Aguardando Cliente");
+  assert.equal(ch.name, "aguardando-cliente");
+  await msg("!assumir");
+  await msg("!prioridade");
+  assert.equal(db.active(ch.id).agent, "3");
+  assert.equal(db.active(ch.id).urgent, 1);
+  let count = 0;
+  client.users.send = async (id, data) => {
+    count++;
+    sent = data;
+  };
+  await msg("!avisar Pode enviar o número do pedido?");
+  await msg("!avisar");
+  assert.equal(count, 1);
+  assert.match(sent.embeds[0].description, /número do pedido/);
+  assert.equal(sent.components[0].components[0].url, ch.url);
+  await msg("!fechar", "4");
+  assert.ok(db.active(ch.id));
+  await msg("!fechar Resolvido", "2");
+  assert.equal(sent.embeds[0].description, "Resolvido");
+  assert.equal(ch.deleted, true);
+});
