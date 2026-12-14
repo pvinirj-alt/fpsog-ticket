@@ -137,7 +137,7 @@ test("atalhos, canal com nome, aviso personalizado, limites e permissões", asyn
   ch.url = "https://discord.com/channels/1/" + ch.id;
   assert.equal(ch.name, "compras-vini-fps");
   ch.setName = async (name) => (ch.name = name);
-  ch.send = async (data) => data.content;
+  ch.send = async (data) => data.content ?? data;
   const msg = (content, id = "3") =>
     onMessage({
       content,
@@ -159,7 +159,7 @@ test("atalhos, canal com nome, aviso personalizado, limites e permissões", asyn
         },
       ],
     ]);
-  assert.match(await msg(" !AJUDA"), /Comandos/);
+  assert.match((await msg(" !AJUDA")).embeds[0].title, /Comandos/);
   assert.equal(db.active(ch.id).header, "88");
   await msg("!nome invasao", "2");
   assert.equal(ch.name, "compras-vini-fps");
@@ -183,7 +183,110 @@ test("atalhos, canal com nome, aviso personalizado, limites e permissões", asyn
   assert.equal(count, 3);
   await msg("!fechar", "4");
   assert.ok(db.active(ch.id));
-  await msg("!fechar Resolvido", "2");
-  assert.equal(sent.embeds[0].description, "Resolvido");
+  const prompt = await msg("!fechar Resolvido", "2");
+  assert.ok(db.active(ch.id));
+  const id = prompt.components[0].components[0].custom_id;
+  assert.match(await interact(interaction(id, ch, "3", true)), /Somente/);
+  await interact({
+    ...interaction(id, ch),
+    message: prompt,
+    update: async () => {},
+    followUp: async () => {},
+  });
+  assert.equal(sent.embeds[0].fields[3].value, "Resolvido");
+  assert.match(sent.embeds[0].fields[2].value, /Menos/);
+  assert.ok(sent.files[0].attachment.length);
   assert.equal(ch.deleted, true);
+});
+
+test("fila, permissões, repasse, respostas, histórico e indicadores", async () => {
+  const { onMessage } = require("./index");
+  await interact(interaction("new:outros"));
+  const ch = g.channels.cache.last();
+  const changes = [];
+  ch.permissionOverwrites = { edit: async (id, opts) => changes.push(opts) };
+  ch.permissionsFor = () => ({ has: () => true });
+  ch.send = async (data) => data.content ?? data;
+  const member = (id) => ({
+    id,
+    user: { bot: false },
+    roles: { cache: new Map(id === "7" ? [[cfg.staff, true]] : []) },
+    permissions: { has: () => id === "3" },
+  });
+  g.members.fetch = async (id) => member(id);
+  const msg = (content, id = "3") =>
+    onMessage({ content, channel: ch, author: { id }, member: member(id) });
+  const current = () => db.active(ch.id);
+  assert.match(await msg("!info"), /fila|frente/);
+  await msg("!add <@6>", "2");
+  assert.equal(changes.length, 0);
+  await msg("!add <@6>");
+  await msg("!remover <@6>");
+  assert.deepEqual(
+    changes.map((c) => c.ViewChannel),
+    [true, false],
+  );
+  await msg("!trancar");
+  assert.equal(current().locked, 1);
+  db.run(
+    "UPDATE tickets SET last=? WHERE id=?",
+    Date.now() - 26 * hour,
+    current().id,
+  );
+  await cleanup();
+  assert.equal(current().warned, null);
+  await msg("!destrancar");
+  assert.equal(current().locked, 0);
+  await msg("!transferir <@6>");
+  assert.equal(current().agent, null);
+  await msg("!transferir <@7>");
+  assert.equal(current().agent, "7");
+  assert.match(sent.embeds[0].description, /<@7>/);
+  await msg("!salvar ola Tudo bem?");
+  await msg("!r ola");
+  assert.equal(current().waiting, 1);
+  assert.ok(current().firstReply);
+  await msg("Sim", "2");
+  assert.equal(current().waiting, 0);
+  await msg("Certo");
+  assert.equal(current().waiting, 1);
+  await msg("!apagar ola");
+  assert.match(await msg("!r ola"), /indisponível/);
+  await msg("!historico");
+  assert.match(sent.embeds[0].description, /Compras/);
+  await msg("!liberar");
+  assert.equal(current().agent, null);
+  const stats = await interact({
+    ...interaction("", ch, "3", true),
+    commandName: "ticket-stats",
+    reply: async (data) => data,
+  });
+  assert.equal(stats.flags, 64);
+  assert.match(stats.embeds[0].fields[2].value, /<@3>/);
+  const p = await msg("!fechar");
+  await interact({
+    ...interaction(p.components[0].components[1].custom_id, ch, "3", true),
+    message: p,
+    update: async () => {},
+  });
+  assert.ok(current());
+});
+
+test("migração mantém o protocolo e aceita reinicialização", () => {
+  const copy = require("./support").database(":memory:");
+  copy.run(
+    "INSERT INTO tickets(guild,owner,channel,kind,request,opened,last) VALUES('1','2','3','bugs','Pedido anterior',1,1)",
+  );
+  const init = () =>
+    require("./desk").desk(
+      copy,
+      client,
+      () => {},
+      () => {},
+    );
+  init();
+  init();
+  assert.equal(copy.active("3").request, "Pedido anterior");
+  assert.equal(copy.active("3").id, 1);
+  copy.close();
 });

@@ -1,3 +1,11 @@
+function duration(ms) {
+  const min = Math.floor(ms / 60000);
+  return min < 1
+    ? "Menos de 1 min"
+    : min < 60
+      ? min + " min"
+      : Math.floor(min / 60) + " h " + (min % 60) + " min";
+}
 const { DatabaseSync } = require("node:sqlite");
 const config = require("./config");
 const hour = 3600000;
@@ -9,6 +17,9 @@ function database(path) {
       "CREATE TABLE IF NOT EXISTS tickets(id INTEGER PRIMARY KEY AUTOINCREMENT,guild TEXT,owner TEXT,kind TEXT,request TEXT,channel TEXT UNIQUE,header TEXT,agent TEXT,urgent INTEGER DEFAULT 0,opened INTEGER,last INTEGER,warned INTEGER,ping INTEGER,closed INTEGER,reason TEXT,previous INTEGER UNIQUE);" +
       "CREATE UNIQUE INDEX IF NOT EXISTS active ON tickets(guild,owner,kind) WHERE closed IS NULL;" +
       "CREATE INDEX IF NOT EXISTS idle ON tickets(last) WHERE closed IS NULL;",
+  );
+  const active = db.prepare(
+    "SELECT * FROM tickets WHERE channel=? AND closed IS NULL",
   );
   const activity = db.prepare(
     "UPDATE tickets SET last=?,warned=NULL WHERE channel=? AND closed IS NULL AND (warned IS NOT NULL OR last<=?)",
@@ -28,10 +39,7 @@ function database(path) {
     one: (sql, ...args) => db.prepare(sql).get(...args),
     all: (sql, ...args) => db.prepare(sql).all(...args),
     ticket: (id) => db.prepare("SELECT * FROM tickets WHERE id=?").get(id),
-    active: (channel) =>
-      db
-        .prepare("SELECT * FROM tickets WHERE channel=? AND closed IS NULL")
-        .get(channel),
+    active: (channel) => active.get(channel),
     close: () => db.close(),
   };
 }
@@ -68,18 +76,21 @@ function form(custom_id, title, label, max_length, required = true) {
     ],
   };
 }
+const file = Buffer.from(
+  require("node:fs").readFileSync(__dirname + "/banner.b64", "ascii"),
+  "base64",
+);
+function banner() {
+  return { attachment: file, name: "fpsog.png" };
+}
 function panel(g) {
-  const file = Buffer.from(
-    require("node:fs").readFileSync(__dirname + "/banner.b64", "ascii"),
-    "base64",
-  );
   return {
     files: [{ attachment: file, name: "fpsog.png" }],
     embeds: [
       {
         color: 0x161719,
         image: { url: "attachment://fpsog.png" },
-        title: "Como podemos ajudar?",
+        title: label(g, "support", "Como podemos ajudar?"),
         description:
           "Escolha um assunto e descreva sua dúvida. A equipe vai responder em um canal privado.\n\nSe já tiver um pedido, informe o número.",
         footer: { text: "FPS OG  •  Um ticket por assunto" },
@@ -169,6 +180,7 @@ function card(g, t) {
   return {
     embeds: [
       {
+        image: { url: "attachment://fpsog.png" },
         color: t.urgent ? 0xe59b35 : 0x161719,
         author: brand(g, t),
         title: label(g, category(t.kind)[3], category(t.kind)[1]),
@@ -183,7 +195,13 @@ function card(g, t) {
           { name: label(g, "ticket", "Sua solicitação"), value: t.request },
           {
             name: label(g, t.agent ? "success_green" : "pending", "Status"),
-            value: t.agent ? "Em atendimento" : "Na fila",
+            value: t.locked
+              ? "Trancado"
+              : t.waiting
+                ? "Aguardando cliente"
+                : t.agent
+                  ? "Em atendimento"
+                  : "Aguardando equipe",
             inline: true,
           },
           {
@@ -215,38 +233,73 @@ function card(g, t) {
           t.urgent ? "Normalizar" : "Priorizar",
           "warning_yellow",
         ),
+        action("info", "Fila", "ticket"),
         action("close", "Encerrar", "cancel_red", 4),
       ),
     ],
   };
 }
-function receipt(t, who) {
-  const mins = Math.floor((t.closed - t.opened) / 60000);
+function receipt(t, who, g) {
+  const until = Math.floor((t.closed + 24 * hour) / 1000);
+  const done = who !== "Sistema";
   return {
     embeds: [
       {
-        title: "Atendimento #" + t.id + " encerrado",
-        color: 0x36986b,
-        description: t.reason,
+        author: brand(g, t),
+        image: { url: "attachment://fpsog.png" },
+        color: 0x17191c,
+        title: label(
+          g,
+          done ? "success_green" : "pending",
+          done ? "Atendimento concluído" : "Encerrado por inatividade",
+        ),
+        description:
+          "Olá, <@" +
+          t.owner +
+          ">! " +
+          (done
+            ? "Obrigado por falar com a FPS OG. Confira o resumo do seu atendimento."
+            : "Encerramos a conversa após o período sem resposta. Você ainda pode retomá-la."),
         fields: [
-          { name: "Assunto", value: category(t.kind)[1], inline: true },
           {
-            name: "Duração",
-            value: Math.floor(mins / 60) + "h " + (mins % 60) + "min",
+            name: label(g, "ticket", "Assunto"),
+            value: category(t.kind)[1],
             inline: true,
           },
           {
-            name: "Responsável",
-            value: t.agent ? "<@" + t.agent + ">" : who,
+            name: label(g, "support", "Atendente"),
+            value: t.agent ? "<@" + t.agent + ">" : "Equipe FPS OG",
             inline: true,
+          },
+          {
+            name: label(g, "pending", "Duração"),
+            value: duration(t.closed - t.opened),
+            inline: true,
+          },
+          {
+            name: label(g, "secure", "Motivo do encerramento"),
+            value: t.reason,
+          },
+          {
+            name: label(g, "refresh", "Ainda precisa de ajuda?"),
+            value:
+              "Retome a conversa até <t:" +
+              until +
+              ":f> (<t:" +
+              until +
+              ":R>).",
           },
         ],
-        footer: {
-          text: "FPS OG  •  Retome o atendimento em até 24 horas",
-        },
+        footer: { text: "FPS OG  •  Protocolo #" + t.id },
+        timestamp: new Date(t.closed).toISOString(),
       },
     ],
-    components: [row(button("reopen:" + t.id, "Retomar atendimento", 1))],
+    components: [
+      row({
+        ...button("reopen:" + t.id, "Retomar atendimento", 1),
+        ...emoji(g, "refresh"),
+      }),
+    ],
   };
 }
 async function history(channel) {
@@ -286,6 +339,10 @@ async function history(channel) {
   };
 }
 module.exports = {
+  duration,
+  brand,
+  emoji,
+  banner,
   channelName,
   reminder,
   label,

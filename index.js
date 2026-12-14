@@ -9,6 +9,10 @@ const {
 } = require("discord.js");
 const cfg = require("./config");
 const {
+  banner,
+  emoji,
+  button,
+  brand,
   channelName,
   reminder,
   label,
@@ -60,9 +64,21 @@ async function log(g, content) {
     dest?.isTextBased() &&
     !dest.permissionsFor(g.roles.everyone)?.has(P.ViewChannel)
   )
-    await dest.send({ content }).catch(report);
+    await dest
+      .send({
+        embeds: [
+          {
+            color: 0x17191c,
+            title: label(g, "ticket", "Registro de atendimento"),
+            description: content,
+            timestamp: new Date().toISOString(),
+          },
+        ],
+      })
+      .catch(report);
   else console.log("Evento de atendimento", content.split(" ")[0]);
 }
+const desk = require("./desk").desk(db, client, log, report);
 const topic = (owner, kind) => "ticket-owner:" + owner + ":" + kind;
 function register(ch, owner, kind, request, previous = null) {
   const time = ch.createdTimestamp || Date.now();
@@ -196,6 +212,7 @@ async function open(i, g, kind, request, previous = null) {
         t = register(ch, owner, kind, request, previous);
         const msg = await ch.send({
           ...card(g, t),
+          files: [banner()],
           content: "<@" + owner + "> <@&" + cfg.staff + ">",
           allowedMentions: { users: [owner], roles: [cfg.staff] },
         });
@@ -205,7 +222,9 @@ async function open(i, g, kind, request, previous = null) {
         await ch.delete().catch(report);
         throw e;
       }
-      await i.editReply("Seu atendimento está em <#" + ch.id + ">.");
+      await i.editReply(
+        "Seu atendimento está em <#" + ch.id + ">. " + desk.position(t),
+      );
       await log(
         g,
         "#" +
@@ -226,7 +245,7 @@ async function finish(ch, t, reason, who, i) {
   const files = cfg.transcripts ? [await history(ch)] : [];
   t.closed = Date.now();
   t.reason = reason;
-  const payload = { ...receipt(t, who), files };
+  const payload = { ...receipt(t, who, ch.guild), files: [banner(), ...files] };
   const delivered = await client.users
     .send(t.owner, payload)
     .then(() => true)
@@ -252,8 +271,9 @@ async function finish(ch, t, reason, who, i) {
     return i?.editReply("DM indisponível. O canal foi mantido aberto.");
   }
   db.run(
-    "UPDATE tickets SET closed=?,reason=? WHERE id=?",
+    "UPDATE tickets SET closed=?,resolved=?,reason=? WHERE id=?",
     t.closed,
+    who === "Sistema" ? 0 : 1,
     reason,
     t.id,
   );
@@ -281,18 +301,7 @@ async function interact(i) {
   if (command === "ticket-stats" && !staff(i))
     return reply("Apenas para a equipe.");
   if (command === "ticket-stats" && i.guild && staff(i)) {
-    const s = db.one(
-      "SELECT count(*) total,count(closed) done,sum(CASE WHEN closed IS NULL THEN urgent ELSE 0 END) urgent FROM tickets WHERE guild=?",
-      i.guild.id,
-    );
-    return reply(
-      "**FPS OG · Atendimento**\nAbertos: " +
-        (s.total - s.done) +
-        " · Prioritários: " +
-        (s.urgent || 0) +
-        " · Encerrados: " +
-        s.done,
-    );
+    return i.reply({ ...privateReply, ...desk.dashboard(i.guild) });
   }
   if (action === "ticket_category_select" && i.guild) {
     const c = category(i.values[0]);
@@ -323,9 +332,17 @@ async function interact(i) {
   }
   if (
     !i.guild ||
-    !["take", "ping", "priority", "close", "ticket_close", "finish"].includes(
-      action,
-    )
+    ![
+      "info",
+      "confirm",
+      "cancel",
+      "take",
+      "ping",
+      "priority",
+      "close",
+      "ticket_close",
+      "finish",
+    ].includes(action)
   )
     return;
   const ch = i.channel;
@@ -337,6 +354,27 @@ async function interact(i) {
   }
   if (!t || (id && Number(id) !== t.id))
     return reply("Este ticket já foi encerrado.");
+  if (action === "info") return reply(desk.position(t));
+  if (action === "confirm" || action === "cancel") {
+    const [, , author, stamp] = i.customId.split(":");
+    if (i.user.id !== author || (!staff(i) && i.user.id !== t.owner))
+      return reply("Somente quem pediu o encerramento pode confirmar.");
+    if (Date.now() - Number(stamp) > 120000)
+      return reply("Confirmação expirada. Use !fechar novamente.");
+    const reason = i.message.embeds[0].description;
+    await i.update({
+      content:
+        action === "cancel"
+          ? "Atendimento mantido aberto."
+          : "Confirmado. Preparando o resumo…",
+      embeds: [],
+      components: [],
+    });
+    if (action === "cancel") return;
+    return perform(ch, t, "finish", i.user, reason, (content) =>
+      i.followUp({ ...privateReply, content }),
+    );
+  }
   const closing = ["close", "ticket_close", "finish"].includes(action);
   if (!staff(i) && !(closing && t.owner === i.user.id))
     return reply("Somente a equipe pode usar esta opção.");
@@ -344,7 +382,7 @@ async function interact(i) {
     return i.showModal(
       form(
         "finish:" + t.id,
-        "Encerrar #" + t.id,
+        "Confirmar encerramento #" + t.id,
         "Motivo ou solução enviada ao cliente",
         500,
       ),
@@ -370,6 +408,10 @@ async function perform(ch, t, action, user, note, respond) {
         if (!name) return respond("Use !nome seguido do novo nome do canal.");
         if (name === ch.name) return respond("O canal já tem esse nome.");
         await ch.setName(name, "Atendimento #" + t.id + " por " + user.id);
+        await log(
+          ch.guild,
+          "#" + t.id + " · <@" + user.id + "> renomeou para " + name,
+        );
         return respond("Canal atualizado para **" + name + "**.");
       }
       if (action === "finish") {
@@ -381,13 +423,16 @@ async function perform(ch, t, action, user, note, respond) {
       }
       if (action === "ping") {
         await client.users.send(t.owner, reminder(ch, current, user.id, note));
-        return respond("Aviso enviado.");
+        await desk.state(ch, current, true);
+        await log(
+          ch.guild,
+          "#" + t.id + " · <@" + user.id + "> avisou o cliente",
+        );
+        return respond("Aviso enviado ao privado do cliente.");
       }
-      if (action === "take") {
-        if (current.agent && current.agent !== user.id)
-          return respond("Já existe um responsável.");
-        current.agent = user.id;
-      } else current.urgent = 1 - current.urgent;
+      if (action !== "priority")
+        return desk.extra(ch, current, action, user, note, respond);
+      current.urgent = 1 - current.urgent;
       await ch.messages.edit(current.header, card(ch.guild, current));
       db.run(
         "UPDATE tickets SET agent=?,urgent=?,last=?,warned=NULL WHERE id=?",
@@ -396,7 +441,11 @@ async function perform(ch, t, action, user, note, respond) {
         Date.now(),
         t.id,
       );
-      await respond("Atendimento atualizado.");
+      await respond(
+        current.urgent
+          ? "Prioridade alta ativada."
+          : "Prioridade normal restaurada.",
+      );
       await log(
         ch.guild,
         "#" +
@@ -404,9 +453,7 @@ async function perform(ch, t, action, user, note, respond) {
           " · <@" +
           user.id +
           "> · " +
-          (action === "take"
-            ? "Assumiu"
-            : "Prioridade " + (current.urgent ? "alta" : "normal")),
+          ("Prioridade " + (current.urgent ? "alta" : "normal")),
       );
     },
     () => respond("Outra ação está em andamento."),
@@ -429,6 +476,17 @@ client.on(Events.InteractionCreate, (i) =>
 const touch = db.touch;
 const shortcuts = new Map(
   Object.entries({
+    info: "info",
+    add: "add",
+    remover: "remove",
+    transferir: "transfer",
+    liberar: "release",
+    trancar: "lock",
+    destrancar: "unlock",
+    historico: "history",
+    salvar: "save",
+    apagar: "delete",
+    r: "reply",
     fechar: "finish",
     nome: "rename",
     renomear: "rename",
@@ -444,10 +502,22 @@ async function onMessage(m) {
   if (m.author.bot || !ch.guild) return;
   const marked = ch.topic?.startsWith("ticket-owner:");
   if (marked) touch(Date.now(), ch.id);
-  if (!cfg.commands || !m.content?.trimStart().startsWith("!")) return;
-  const [cmd, ...args] = m.content.trimStart().slice(1).trim().split(/\s+/);
+  const team =
+    m.member?.permissions?.has(P.ManageGuild) ||
+    m.member?.roles?.cache.has(cfg.staff);
+  const text = cfg.commands ? m.content?.trimStart() : "";
+  const [cmd, ...args] = text?.startsWith("!")
+    ? text.slice(1).trim().split(/\s+/)
+    : [""];
   const action = shortcuts.get(cmd.toLowerCase());
-  if (!action) return;
+  if (!action) {
+    if (!marked) return;
+    const active = db.active(ch.id);
+    if (!active) return;
+    const owner = m.author.id === active.owner;
+    if (owner || team) await desk.state(ch, active, !owner, !owner);
+    return;
+  }
   const t = db.active(ch.id) || (marked && (await recover(ch)));
   if (!t) {
     if (marked)
@@ -459,34 +529,72 @@ async function onMessage(m) {
   if (!marked) touch(Date.now(), ch.id);
   const respond = (content) =>
     ch.send({ content, allowedMentions: { parse: [] } });
-  const team =
-    m.member?.permissions?.has(P.ManageGuild) ||
-    m.member?.roles?.cache.has(cfg.staff);
-  if (action === "help")
-    return respond(
-      label(ch.guild, "ticket", "**Comandos do ticket**") +
-        "\n" +
-        "`!fechar [motivo]` — encerrar o atendimento" +
-        (team
-          ? "\n`!nome novo nome` · `!assumir` · `!prioridade` · `!avisar [mensagem]`"
-          : ""),
-    );
+  if (action === "info") return respond(desk.position(t));
+  if (action === "help") {
+    const fields = [
+      {
+        name: label(ch.guild, "ticket", "Conversa"),
+        value:
+          "!info · Ver fila e situação\n!fechar [motivo] · Pedir encerramento",
+      },
+    ];
+    if (team)
+      fields.push(
+        {
+          name: label(ch.guild, "support", "Atendimento"),
+          value:
+            "!assumir · !liberar · !transferir @atendente\n!avisar [texto] · !prioridade · !historico",
+        },
+        {
+          name: label(ch.guild, "secure", "Canal"),
+          value:
+            "!nome novo nome · !add @membro · !remover @membro\n!trancar · !destrancar",
+        },
+        {
+          name: label(ch.guild, "settings", "Respostas rápidas"),
+          value: "!salvar nome texto · !r [nome] · !apagar nome",
+        },
+      );
+    return ch.send({
+      embeds: [
+        {
+          author: brand(ch.guild, t),
+          title: "Comandos do ticket",
+          color: 0x17191c,
+          fields,
+        },
+      ],
+    });
+  }
   if (!team && !(action === "finish" && t.owner === m.author.id))
     return respond("Somente a equipe pode usar esse comando.");
   const note = args.join(" ");
   if (note.length > 500) return respond("Use até 500 caracteres.");
-  return perform(
-    ch,
-    t,
-    action,
-    m.author,
-    note ||
-      (action === "finish"
-        ? "Atendimento encerrado pelo " +
-          (t.owner === m.author.id ? "cliente." : "atendente.")
-        : ""),
-    respond,
-  );
+  if (action === "finish") {
+    const suffix = ":" + t.id + ":" + m.author.id + ":" + Date.now();
+    return ch.send({
+      embeds: [
+        {
+          author: brand(ch.guild, t),
+          title: label(ch.guild, "secure", "Confirmar encerramento?"),
+          description: note || "Atendimento concluído.",
+          footer: {
+            text: "O cliente receberá este motivo no privado. Confirme em até 2 minutos.",
+          },
+        },
+      ],
+      components: [
+        row(
+          {
+            ...button("confirm" + suffix, "Confirmar encerramento", 4),
+            ...emoji(ch.guild, "secure"),
+          },
+          button("cancel" + suffix, "Continuar conversa"),
+        ),
+      ],
+    });
+  }
+  return perform(ch, t, action, m.author, note, respond);
 }
 client.on(Events.MessageCreate, (m) =>
   onMessage(m).catch((e) => {
@@ -494,7 +602,7 @@ client.on(Events.MessageCreate, (m) =>
     return m.channel
       .send(
         e.code === 50007
-          ? "O cliente está com as mensagens privadas bloqueadas."
+          ? "Não consegui entregar a mensagem privada. Confira se o destinatário aceita DMs."
           : "Não foi possível executar o comando. Confira as permissões do bot.",
       )
       .catch(report);
@@ -511,7 +619,7 @@ client.on(Events.ChannelDelete, (ch) =>
 async function cleanup() {
   const now = Date.now();
   for (const item of db.all(
-    "SELECT id,channel FROM tickets WHERE closed IS NULL AND last<=? AND (warned IS NULL OR warned<=?) ORDER BY last LIMIT 20",
+    "SELECT id,channel FROM tickets WHERE closed IS NULL AND COALESCE(locked,0)=0 AND last<=? AND (warned IS NULL OR warned<=?) ORDER BY last LIMIT 20",
     now - 24 * hour,
     now - 24 * hour,
   )) {
@@ -519,7 +627,7 @@ async function cleanup() {
     if (!ch?.guild?.available) continue;
     await exclusive(item.id, async () => {
       const t = db.active(ch.id);
-      if (!t || t.last > now - 24 * hour) return;
+      if (!t || t.locked || t.last > now - 24 * hour) return;
       const recent =
         ch.lastMessageId &&
         Number((BigInt(ch.lastMessageId) >> 22n) + 1420070400000n);
@@ -532,7 +640,7 @@ async function cleanup() {
           content:
             "<@" +
             t.owner +
-            "> Este ticket será encerrado em 24 horas se ninguém responder.",
+            "> Ainda precisa de ajuda? Responda aqui nas próximas 24 horas para manter a conversa aberta.",
           allowedMentions: { users: [t.owner] },
         });
         db.run(
