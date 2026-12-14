@@ -175,10 +175,12 @@ test("atalhos, canal com nome, aviso personalizado, limites e permissões", asyn
     sent = data;
   };
   await msg("!avisar Pode enviar o número do pedido?");
-  await msg("!avisar");
   assert.equal(count, 1);
   assert.match(sent.embeds[0].description, /número do pedido/);
   assert.equal(sent.components[0].components[0].url, ch.url);
+  await msg("!avisar");
+  await interact(interaction("ping:" + db.active(ch.id).id, ch, "3", true));
+  assert.equal(count, 3);
   await msg("!fechar", "4");
   assert.ok(db.active(ch.id));
   await msg("!fechar Resolvido", "2");

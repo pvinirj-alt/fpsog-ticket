@@ -13,7 +13,7 @@ Use Node 22.13+ (recomendado 24), npm ci, npm test e npm start. Uma única inst�
 
 ## Operação
 
-Um ticket por cliente e categoria. A equipe assume, prioriza e pode avisar o cliente a cada cinco minutos. Cliente ou equipe encerram com motivo. Com mensagens privadas bloqueadas o canal permanece aberto. Oriente o cliente a liberar mensagens e tente novamente. Se necessário, a equipe pode remover o canal manualmente sem recibo.
+Um ticket por cliente e categoria. A equipe assume, prioriza e pode avisar o cliente sem intervalo obrigatório. Cliente ou equipe encerram com motivo. Com mensagens privadas bloqueadas o canal permanece aberto. Oriente o cliente a liberar mensagens e tente novamente. Se necessário, a equipe pode remover o canal manualmente sem recibo.
 
 O resumo privado permite abrir um canal vinculado em até 24 h com o pedido original. A conversa anterior não é reproduzida. Prioridade é uma marcação visual. A cada 15 minutos o bot verifica até 20 tickets vencidos, avisa após 24 h sem atividade e encerra após mais 24 h sem resposta. O texto do pedido e o motivo são removidos do SQLite após 30 dias do fechamento. IDs e datas ficam para estatísticas. Mensagens no Discord seguem a retenção do servidor.
 
@@ -22,5 +22,5 @@ O resumo privado permite abrir um canal vinculado em até 24 h com o pedido orig
 Os comandos vêm ativos por padrão. Ative Message Content Intent em Bot no Discord Developer Portal. Para desativar os atalhos, use TICKET_COMMANDS=false. O histórico é opcional.
 
 - Cliente e equipe podem usar !ajuda e !fechar [motivo]. O fechamento por texto é imediato e envia o resumo privado.
-- Equipe pode usar !assumir, !prioridade (alterna alta e normal), !nome novo nome ou !renomear novo nome e !avisar [mensagem]. Avisos têm intervalo de cinco minutos por ticket.
+- Equipe pode usar !assumir, !prioridade (alterna alta e normal), !nome novo nome ou !renomear novo nome e !avisar [mensagem].
 - Novos canais usam categoria e nome de usuário. A identificação interna continua pelo ID do canal. Os atalhos só funcionam em canais registrados no banco com o tópico original.

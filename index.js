@@ -380,10 +380,7 @@ async function perform(ch, t, action, user, note, respond) {
         });
       }
       if (action === "ping") {
-        if (Date.now() - current.ping < 5 * 60000)
-          return respond("Aguarde 5 minutos entre avisos.");
         await client.users.send(t.owner, reminder(ch, current, user.id, note));
-        db.run("UPDATE tickets SET ping=? WHERE id=?", Date.now(), t.id);
         return respond("Aviso enviado.");
       }
       if (action === "take") {
