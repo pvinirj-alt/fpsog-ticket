@@ -1,0 +1,219 @@
+const { DatabaseSync } = require("node:sqlite");
+const config = require("./config");
+const hour = 3600000;
+const category = (value) => config.categories.find((c) => c[0] === value);
+function database(path) {
+  const db = new DatabaseSync(path);
+  db.exec(
+    "PRAGMA busy_timeout=3000; PRAGMA journal_mode=WAL;" +
+      "CREATE TABLE IF NOT EXISTS tickets(id INTEGER PRIMARY KEY AUTOINCREMENT,guild TEXT,owner TEXT,kind TEXT,request TEXT,channel TEXT UNIQUE,header TEXT,agent TEXT,urgent INTEGER DEFAULT 0,opened INTEGER,last INTEGER,warned INTEGER,ping INTEGER,closed INTEGER,reason TEXT,rating INTEGER,feedback TEXT,previous INTEGER UNIQUE);" +
+      "CREATE UNIQUE INDEX IF NOT EXISTS active ON tickets(guild,owner,kind) WHERE closed IS NULL;" +
+      "CREATE INDEX IF NOT EXISTS idle ON tickets(last) WHERE closed IS NULL;",
+  );
+  return {
+    run: (sql, ...args) => db.prepare(sql).run(...args),
+    one: (sql, ...args) => db.prepare(sql).get(...args),
+    all: (sql, ...args) => db.prepare(sql).all(...args),
+    ticket: (id) => db.prepare("SELECT * FROM tickets WHERE id=?").get(id),
+    active: (channel) =>
+      db
+        .prepare("SELECT * FROM tickets WHERE channel=? AND closed IS NULL")
+        .get(channel),
+    close: () => db.close(),
+  };
+}
+function emoji(g, name) {
+  const e = g.emojis.cache.find(
+    (e) =>
+      e.name === name &&
+      e.available !== false &&
+      (!e.roles?.cache.size ||
+        e.roles.cache.some((r) => g.members.me?.roles.cache.has(r.id))),
+  );
+  return e ? { emoji: { id: e.id, name: e.name, animated: !!e.animated } } : {};
+}
+const row = (...components) => ({ type: 1, components });
+const button = (custom_id, label, style = 2) => ({
+  type: 2,
+  custom_id,
+  label,
+  style,
+});
+function form(custom_id, title, label, max_length, required = true) {
+  return {
+    custom_id,
+    title,
+    components: [
+      row({
+        type: 4,
+        custom_id: "answer",
+        style: 2,
+        label,
+        max_length,
+        required,
+      }),
+    ],
+  };
+}
+function panel(g) {
+  const file = Buffer.from(
+    require("node:fs").readFileSync(__dirname + "/banner.b64", "ascii"),
+    "base64",
+  );
+  return {
+    files: [{ attachment: file, name: "fpsog.png" }],
+    embeds: [
+      {
+        color: 0x161719,
+        image: { url: "attachment://fpsog.png" },
+        title: "Como podemos ajudar?",
+        description:
+          "Escolha um assunto e descreva sua dúvida. A equipe vai responder em um canal privado.\n\nSe já tiver um pedido, informe o número. Nunca envie senhas, tokens ou chaves completas.",
+        footer: { text: "FPS OG  •  Um ticket por assunto" },
+      },
+    ],
+    components: [
+      row({
+        type: 3,
+        custom_id: "ticket_category_select",
+        placeholder: "Selecione o assunto",
+        options: config.categories.map(([value, label, description, name]) => ({
+          value,
+          label,
+          description,
+          ...emoji(g, name),
+        })),
+      }),
+    ],
+  };
+}
+function card(g, t) {
+  const action = (name, label, icon, style) => ({
+    ...button(name + ":" + t.id, label, style),
+    ...emoji(g, icon),
+  });
+  return {
+    embeds: [
+      {
+        color: t.urgent ? 0xe59b35 : 0x161719,
+        title: "Atendimento #" + t.id + "  •  " + category(t.kind)[1],
+        description: t.request,
+        fields: [
+          { name: "Cliente", value: "<@" + t.owner + ">", inline: true },
+          {
+            name: "Responsável",
+            value: t.agent ? "<@" + t.agent + ">" : "Aguardando equipe",
+            inline: true,
+          },
+          {
+            name: "Prioridade",
+            value: t.urgent ? "Alta" : "Normal",
+            inline: true,
+          },
+        ],
+        footer: {
+          text:
+            "FPS OG  •  " +
+            (t.agent ? "Em atendimento" : "Na fila") +
+            (t.previous ? "  •  Retomada de #" + t.previous : ""),
+        },
+      },
+    ],
+    components: [
+      row(
+        action("take", "Assumir", "support", 1),
+        action("ping", "Avisar cliente", "pending"),
+        action(
+          "priority",
+          t.urgent ? "Normalizar" : "Priorizar",
+          "warning_yellow",
+        ),
+        action("close", "Encerrar", "secure", 4),
+      ),
+    ],
+  };
+}
+function receipt(t, who) {
+  const mins = Math.floor((t.closed - t.opened) / 60000);
+  return {
+    embeds: [
+      {
+        title: "Atendimento #" + t.id + " encerrado",
+        color: 0x36986b,
+        description: t.reason,
+        fields: [
+          { name: "Assunto", value: category(t.kind)[1], inline: true },
+          {
+            name: "Duração",
+            value: Math.floor(mins / 60) + "h " + (mins % 60) + "min",
+            inline: true,
+          },
+          {
+            name: "Responsável",
+            value: t.agent ? "<@" + t.agent + ">" : who,
+            inline: true,
+          },
+        ],
+        footer: {
+          text: "FPS OG  •  Avalie de 1 a 5 ou retome em até 24 horas",
+        },
+      },
+    ],
+    components: [
+      row(
+        ...[1, 2, 3, 4, 5].map((n) =>
+          button("rate:" + t.id + ":" + n, String(n), 2),
+        ),
+      ),
+      row(button("reopen:" + t.id, "Retomar atendimento", 1)),
+    ],
+  };
+}
+async function history(channel) {
+  const escape = (s) =>
+    String(s)
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;");
+  const lines = [];
+  let before;
+  for (let i = 0; i < 5; i++) {
+    const page = await channel.messages.fetch({
+      limit: 100,
+      before,
+      cache: false,
+    });
+    for (const m of page.values()) {
+      lines.push(
+        "<p><b>" +
+          escape(m.author.tag) +
+          "</b> · " +
+          m.createdAt.toISOString() +
+          "<br>" +
+          escape(m.content || m.embeds[0]?.description || "[sem texto]") +
+          "</p>",
+      );
+    }
+    if (page.size < 100) break;
+    before = page.last().id;
+  }
+  return {
+    name: "historico.html",
+    attachment: Buffer.from(
+      "<!doctype html><meta charset=utf-8><title>FPS OG</title><style>body{font:16px system-ui;max-width:800px;margin:auto;white-space:pre-wrap;overflow-wrap:anywhere}</style><h2>FPS OG · Últimas 500 mensagens de texto</h2>" +
+        lines.reverse().join(""),
+    ),
+  };
+}
+module.exports = {
+  hour,
+  category,
+  database,
+  row,
+  button,
+  form,
+  panel,
+  card,
+  receipt,
+  history,
+};

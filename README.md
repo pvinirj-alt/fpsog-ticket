@@ -1,39 +1,18 @@
-# Ticket Bot
+# FPS OG · Atendimento
 
-Bot de Discord que envia um painel com embed + menu dropdown de categorias (igual ao estilo do print: Suporte, Reset hwid, Parceria, Bugs), e cria um canal privado de ticket quando alguém escolhe uma opção.
+Use Node 22.13+ (recomendado 24), npm ci, npm test e npm start. Uma única instância por banco SQLite.
 
-## Configuração
+## Railway
 
-1. Instale as dependências:
-   ```bash
-   npm install
-   ```
+- Mantenha DISCORD_TOKEN e TICKET_CATEGORY_ID. STAFF_ROLE_ID substitui o cargo de equipe original se definido. Use o ID de um cargo deste servidor.
+- Monte um volume persistente no serviço de tickets em /data. O bot usa RAILWAY_VOLUME_MOUNT_PATH/tickets.sqlite automaticamente. Para outro caminho, defina TICKET_DB apontando para um arquivo em diretório existente no volume. Sem volume, um deploy pode perder tickets, avaliações e vínculos de reabertura.
+- Defina LOG_CHANNEL_ID para um canal privado da equipe. Se todos puderem ver o canal, o bot omite o envio. Revise os demais cargos com acesso.
+- Permita ao bot gerenciar canais e permissões, ver canais, ler histórico, enviar mensagens, incorporar links e anexar arquivos. Os emojis vêm do servidor e são omitidos se indisponíveis.
+- Opcionalmente ative Message Content Intent no portal Discord antes de definir TICKET_TRANSCRIPTS=true. O arquivo HTML enviado ao cliente inclui até 500 mensagens recentes, sem baixar anexos. Não registre notas internas no ticket.
+- Use /ticket-painel como gestor e remova o painel anterior depois de testar. /ticket-stats mostra totais para a equipe. O botão de encerrar antigo continua funcionando em canais com tópico original.
 
-2. Copie `.env.example` para `.env` e preencha:
-   ```bash
-   cp .env.example .env
-   ```
-   - `DISCORD_TOKEN`: token do bot (Discord Developer Portal > Bot).
-   - `CLIENT_ID`: Application ID do bot.
-   - `GUILD_ID`: ID do seu servidor (não usado no código por padrão, mas deixado para referência/expansão).
-   - `TICKET_CATEGORY_ID`: ID da categoria do Discord onde os canais de ticket serão criados (opcional).
-   - `LOG_CHANNEL_ID`: ID do canal para onde vai o log de tickets fechados (opcional).
+## Operação
 
-3. No Developer Portal, habilite em "Bot":
-   - Server Members Intent (se for usar menções/validações de membro).
-   - Permissões ao convidar o bot: `Manage Channels`, `Manage Roles` (ou dar permissão manual nas categorias), `Send Messages`, `Embed Links`, `Read Message History`.
+Um ticket por cliente e categoria. A equipe assume, prioriza e pode avisar o cliente a cada cinco minutos. Cliente ou equipe encerram com motivo. Com mensagens privadas bloqueadas o canal permanece aberto. Oriente o cliente a liberar mensagens e tente novamente. Se necessário, a equipe pode remover o canal manualmente sem recibo.
 
-4. Rode o bot:
-   ```bash
-   npm start
-   ```
-
-5. No servidor, use o comando `/ticket-painel` em um canal para enviar o painel. Clique no menu "Clique aqui para ver as opções" para abrir um ticket.
-
-## Personalização
-
-Todos os textos, categorias e cores estão em `config.js` — edite esse arquivo para mudar títulos, horários, categorias do menu, etc. Não precisa mexer em `index.js` para isso.
-
-## Fechar tickets
-
-Dentro de cada canal de ticket aparece um botão "Fechar Ticket". Ao clicar, o canal é deletado após 5 segundos (e, se configurado, um log é enviado para `LOG_CHANNEL_ID`).
+O resumo privado permite avaliar uma vez e abrir um canal vinculado em até 24 h com o pedido original. A conversa anterior não é reproduzida. Prioridade é uma marcação visual. A cada 15 minutos o bot verifica até 20 tickets vencidos, avisa após 24 h sem atividade e encerra após mais 24 h sem resposta. O texto do pedido, motivo e comentário é removido do SQLite após 30 dias do fechamento. IDs, datas e notas ficam para estatísticas. Mensagens no Discord seguem a retenção do servidor.
