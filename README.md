@@ -5,7 +5,7 @@ Use Node 22.13+ (recomendado 24), npm ci, npm test e npm start. Uma única inst�
 ## Railway
 
 - Mantenha DISCORD_TOKEN e TICKET_CATEGORY_ID. STAFF_ROLE_ID substitui o cargo de equipe original se definido. Use o ID de um cargo deste servidor.
-- Monte um volume persistente no serviço de tickets em /data. O bot usa RAILWAY_VOLUME_MOUNT_PATH/tickets.sqlite automaticamente. Para outro caminho, defina TICKET_DB apontando para um arquivo em diretório existente no volume. Sem volume, um deploy pode perder tickets, avaliações e vínculos de reabertura.
+- Monte um volume persistente no serviço de tickets em /data. O bot usa RAILWAY_VOLUME_MOUNT_PATH/tickets.sqlite automaticamente. Para outro caminho, defina TICKET_DB apontando para um arquivo em diretório existente no volume. Sem volume, um deploy pode perder tickets e vínculos de reabertura.
 - Defina LOG_CHANNEL_ID para um canal privado da equipe. Se todos puderem ver o canal, o bot omite o envio. Revise os demais cargos com acesso.
 - Permita ao bot gerenciar canais e permissões, ver canais, ler histórico, enviar mensagens, incorporar links e anexar arquivos. Os emojis vêm do servidor e são omitidos se indisponíveis.
 - Opcionalmente ative Message Content Intent no portal Discord antes de definir TICKET_TRANSCRIPTS=true. O arquivo HTML enviado ao cliente inclui até 500 mensagens recentes, sem baixar anexos. Não registre notas internas no ticket.
@@ -15,7 +15,7 @@ Use Node 22.13+ (recomendado 24), npm ci, npm test e npm start. Uma única inst�
 
 Um ticket por cliente e categoria. A equipe assume, prioriza e pode avisar o cliente a cada cinco minutos. Cliente ou equipe encerram com motivo. Com mensagens privadas bloqueadas o canal permanece aberto. Oriente o cliente a liberar mensagens e tente novamente. Se necessário, a equipe pode remover o canal manualmente sem recibo.
 
-O resumo privado permite avaliar uma vez e abrir um canal vinculado em até 24 h com o pedido original. A conversa anterior não é reproduzida. Prioridade é uma marcação visual. A cada 15 minutos o bot verifica até 20 tickets vencidos, avisa após 24 h sem atividade e encerra após mais 24 h sem resposta. O texto do pedido, motivo e comentário é removido do SQLite após 30 dias do fechamento. IDs, datas e notas ficam para estatísticas. Mensagens no Discord seguem a retenção do servidor.
+O resumo privado permite abrir um canal vinculado em até 24 h com o pedido original. A conversa anterior não é reproduzida. Prioridade é uma marcação visual. A cada 15 minutos o bot verifica até 20 tickets vencidos, avisa após 24 h sem atividade e encerra após mais 24 h sem resposta. O texto do pedido e o motivo são removidos do SQLite após 30 dias do fechamento. IDs e datas ficam para estatísticas. Mensagens no Discord seguem a retenção do servidor.
 
 ## Atalhos no canal do ticket
 

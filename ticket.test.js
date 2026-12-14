@@ -64,7 +64,7 @@ test("painel usa apenas emojis locais", () => {
   assert.equal(p.components[0].components[0].options[1].emoji, undefined);
   assert.equal(p.files[0].attachment[0], 137);
 });
-test("abertura, exclusão mútua, controle, encerramento, avaliação, retomada e inatividade", async () => {
+test("abertura, exclusão mútua, controle, encerramento, retomada e inatividade", async () => {
   await Promise.all([
     interact(interaction("new:bugs")),
     interact(interaction("new:bugs")),
@@ -79,15 +79,15 @@ test("abertura, exclusão mútua, controle, encerramento, avaliação, retomada 
   assert.equal(db.ticket(1).closed, null);
   await interact(interaction("finish:1", ch));
   assert.equal(ch.deleted, true);
-  assert.equal(sent.components[0].components.length, 5);
+  assert.deepEqual(
+    sent.components.flatMap((r) => r.components.map((b) => b.custom_id)),
+    ["reopen:1"],
+  );
   const dm = (customId) => ({
     ...interaction(customId),
     guild: null,
     inGuild: () => false,
   });
-  await interact(dm("vote:1:5"));
-  await interact(dm("vote:1:1"));
-  assert.equal(db.ticket(1).rating, 5);
   await interact(dm("reopen:1"));
   assert.equal(db.ticket(2).previous, 1);
   db.run("UPDATE tickets SET last=? WHERE id=2", Date.now() - 25 * hour);

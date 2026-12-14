@@ -217,7 +217,7 @@ async function finish(ch, t, reason, who, i) {
 }
 async function interact(i) {
   const command = i.commandName;
-  const [action, id, score] = (i.customId || "").split(":");
+  const [action, id] = (i.customId || "").split(":");
   const privateReply = i.inGuild() ? { flags: 64 } : {};
   const reply = (content) => i.reply({ ...privateReply, content });
   if (
@@ -230,7 +230,7 @@ async function interact(i) {
     return reply("Apenas para a equipe.");
   if (command === "ticket-stats" && i.guild && staff(i)) {
     const s = db.one(
-      "SELECT count(*) total,count(closed) done,count(rating) votes,round(avg(rating),2) avg,sum(CASE WHEN closed IS NULL THEN urgent ELSE 0 END) urgent FROM tickets WHERE guild=?",
+      "SELECT count(*) total,count(closed) done,sum(CASE WHEN closed IS NULL THEN urgent ELSE 0 END) urgent FROM tickets WHERE guild=?",
       i.guild.id,
     );
     return reply(
@@ -239,20 +239,13 @@ async function interact(i) {
         " · Prioritários: " +
         (s.urgent || 0) +
         " · Encerrados: " +
-        s.done +
-        "\nAvaliações: " +
-        s.votes +
-        " · Média: " +
-        (s.avg ?? "—") +
-        "/5",
+        s.done,
     );
   }
   if (action === "ticket_category_select" && i.guild) {
     const c = category(i.values[0]);
     if (!c) return reply("Atualize o painel.");
-    return i.showModal(
-      form("new:" + c[0], c[1], "Como podemos ajudar? Não inclua senhas.", 900),
-    );
+    return i.showModal(form("new:" + c[0], c[1], "Como podemos ajudar?", 900));
   }
   if (action === "new" && i.guild && i.isModalSubmit() && category(id)) {
     const request = i.fields.getTextInputValue("answer").trim();
@@ -260,42 +253,21 @@ async function interact(i) {
     await i.deferReply(privateReply);
     return open(i, i.guild, id, request);
   }
-  if (["rate", "vote", "reopen"].includes(action)) {
+  if (action === "rate" || action === "vote")
+    return reply("Esta opção foi desativada.");
+  if (action === "reopen") {
     const t = db.ticket(id);
     if (!t?.closed || t.owner !== i.user.id)
       return reply("Atendimento indisponível.");
     const g = client.guilds.cache.get(t.guild);
     if (!g) return reply("Servidor indisponível.");
-    if (action === "reopen") {
-      if (Date.now() - t.closed >= 24 * hour)
-        return reply(
-          "O prazo de 24 horas terminou. Abra um novo ticket pelo painel.",
-        );
-      await i.deferReply(privateReply);
-      await g.members.fetch(i.user.id);
-      return open(i, g, t.kind, t.request, t.id);
-    }
-    if (t.rating) return reply("Você já avaliou este atendimento.");
-    if (!/^[1-5]$/.test(score)) return;
-    if (action === "rate")
-      return i.showModal(
-        form(
-          "vote:" + id + ":" + score,
-          "Avaliação · " + score + "/5",
-          "Comentário opcional",
-          400,
-          false,
-        ),
+    if (Date.now() - t.closed >= 24 * hour)
+      return reply(
+        "O prazo de 24 horas terminou. Abra um novo ticket pelo painel.",
       );
-    const feedback = i.fields.getTextInputValue("answer").trim();
-    db.run(
-      "UPDATE tickets SET rating=?,feedback=? WHERE id=?",
-      Number(score),
-      feedback,
-      t.id,
-    );
-    await reply("Obrigado pela avaliação de " + score + "/5!");
-    return log(g, "#" + t.id + " · " + score + "/5 · " + feedback);
+    await i.deferReply(privateReply);
+    await g.members.fetch(i.user.id);
+    return open(i, g, t.kind, t.request, t.id);
   }
   if (
     !i.guild ||
@@ -511,10 +483,7 @@ async function cleanup() {
         await finish(ch, t, "Encerrado por inatividade.", "Sistema");
     }).catch(report);
   }
-  db.run(
-    "UPDATE tickets SET request='',reason='',feedback='' WHERE closed<? AND request<>''",
-    now - 30 * 24 * hour,
-  );
+  db.run(db.expireSql, now - 30 * 24 * hour);
 }
 client.once(Events.ClientReady, async () => {
   console.log("FPS OG · Tickets online", cfg.db);
@@ -549,4 +518,3 @@ client.once(Events.ClientReady, async () => {
 });
 if (require.main === module) client.login(process.env.DISCORD_TOKEN);
 module.exports = { onMessage, client, interact, db, cleanup };
-

@@ -6,7 +6,7 @@ function database(path) {
   const db = new DatabaseSync(path);
   db.exec(
     "PRAGMA busy_timeout=3000; PRAGMA journal_mode=WAL;" +
-      "CREATE TABLE IF NOT EXISTS tickets(id INTEGER PRIMARY KEY AUTOINCREMENT,guild TEXT,owner TEXT,kind TEXT,request TEXT,channel TEXT UNIQUE,header TEXT,agent TEXT,urgent INTEGER DEFAULT 0,opened INTEGER,last INTEGER,warned INTEGER,ping INTEGER,closed INTEGER,reason TEXT,rating INTEGER,feedback TEXT,previous INTEGER UNIQUE);" +
+      "CREATE TABLE IF NOT EXISTS tickets(id INTEGER PRIMARY KEY AUTOINCREMENT,guild TEXT,owner TEXT,kind TEXT,request TEXT,channel TEXT UNIQUE,header TEXT,agent TEXT,urgent INTEGER DEFAULT 0,opened INTEGER,last INTEGER,warned INTEGER,ping INTEGER,closed INTEGER,reason TEXT,previous INTEGER UNIQUE);" +
       "CREATE UNIQUE INDEX IF NOT EXISTS active ON tickets(guild,owner,kind) WHERE closed IS NULL;" +
       "CREATE INDEX IF NOT EXISTS idle ON tickets(last) WHERE closed IS NULL;",
   );
@@ -14,6 +14,15 @@ function database(path) {
     "UPDATE tickets SET last=?,warned=NULL WHERE channel=? AND closed IS NULL AND (warned IS NOT NULL OR last<=?)",
   );
   return {
+    expireSql:
+      "UPDATE tickets SET request='',reason=''" +
+      (db
+        .prepare("PRAGMA table_info(tickets)")
+        .all()
+        .some((c) => c.name === "feedback")
+        ? ",feedback=''"
+        : "") +
+      " WHERE closed<? AND request<>''",
     touch: (now, id) => activity.run(now, id, now - 30000),
     run: (sql, ...args) => db.prepare(sql).run(...args),
     one: (sql, ...args) => db.prepare(sql).get(...args),
@@ -72,7 +81,7 @@ function panel(g) {
         image: { url: "attachment://fpsog.png" },
         title: "Como podemos ajudar?",
         description:
-          "Escolha um assunto e descreva sua dúvida. A equipe vai responder em um canal privado.\n\nSe já tiver um pedido, informe o número. Nunca envie senhas, tokens ou chaves completas.",
+          "Escolha um assunto e descreva sua dúvida. A equipe vai responder em um canal privado.\n\nSe já tiver um pedido, informe o número.",
         footer: { text: "FPS OG  •  Um ticket por assunto" },
       },
     ],
@@ -187,11 +196,6 @@ function card(g, t) {
             value: "<t:" + Math.floor(t.opened / 1000) + ":R>",
             inline: true,
           },
-          {
-            name: label(g, "secure", "Canal privado"),
-            value:
-              "Se precisar, anexe uma captura de tela. Oculte senhas e chaves antes de enviar.",
-          },
         ],
         footer: {
           text:
@@ -238,18 +242,11 @@ function receipt(t, who) {
           },
         ],
         footer: {
-          text: "FPS OG  •  Avalie de 1 a 5 ou retome em até 24 horas",
+          text: "FPS OG  •  Retome o atendimento em até 24 horas",
         },
       },
     ],
-    components: [
-      row(
-        ...[1, 2, 3, 4, 5].map((n) =>
-          button("rate:" + t.id + ":" + n, String(n), 2),
-        ),
-      ),
-      row(button("reopen:" + t.id, "Retomar atendimento", 1)),
-    ],
+    components: [row(button("reopen:" + t.id, "Retomar atendimento", 1))],
   };
 }
 async function history(channel) {
