@@ -94,6 +94,58 @@ function legacy(ch) {
     "Atendimento iniciado no painel anterior.",
   );
 }
+async function recover(ch, message) {
+  const match = /^ticket-owner:(\d+):([a-z]+)$/.exec(ch.topic || "");
+  if (
+    !match ||
+    !category(match[2]) ||
+    db.one("SELECT id FROM tickets WHERE channel=?", ch.id)
+  )
+    return;
+  const valid = (m) =>
+    m?.author?.id === client.user.id &&
+    m.content?.includes("<@" + match[1] + ">") &&
+    m.components?.some((r) =>
+      r.components.some((b) => /^close:\d+$|^ticket_close$/.test(b.customId)),
+    );
+  const header = valid(message)
+    ? message
+    : (await ch.messages.fetch({ after: "0", limit: 10, cache: false })).find(
+        valid,
+      );
+  if (!header) return;
+  const current = db.active(ch.id);
+  if (current) return current;
+  if (
+    db.one(
+      "SELECT id FROM tickets WHERE channel=? OR (guild=? AND owner=? AND kind=? AND closed IS NULL)",
+      ch.id,
+      ch.guild.id,
+      match[1],
+      match[2],
+    )
+  )
+    return;
+  const request = header.embeds?.[0]?.fields?.find((f) =>
+    f.name.includes("Sua solicitação"),
+  )?.value;
+  const t = register(
+    ch,
+    match[1],
+    match[2],
+    request || "Atendimento recuperado.",
+  );
+  db.run(
+    "UPDATE tickets SET header=?,last=? WHERE id=?",
+    header.id,
+    Date.now(),
+    t.id,
+  );
+  t.header = header.id;
+  console.log("Ticket recuperado", t.id);
+  await ch.messages.edit(header.id, card(ch.guild, t)).catch(report);
+  return t;
+}
 async function open(i, g, kind, request, previous = null) {
   const owner = i.user.id;
   return exclusive(
@@ -277,7 +329,12 @@ async function interact(i) {
   )
     return;
   const ch = i.channel;
-  const t = db.active(ch.id) || (action === "ticket_close" && legacy(ch));
+  let t = db.active(ch.id) || (action === "ticket_close" && legacy(ch));
+  if (!t && i.message) {
+    t = await recover(ch, i.message);
+    if (t)
+      return reply("Ticket recuperado. Use o botão atualizado para continuar.");
+  }
   if (!t || (id && Number(id) !== t.id))
     return reply("Este ticket já foi encerrado.");
   const closing = ["close", "ticket_close", "finish"].includes(action);
@@ -387,14 +444,22 @@ const shortcuts = new Map(
 );
 async function onMessage(m) {
   const ch = m.channel;
-  if (m.author.bot || !ch.topic?.startsWith("ticket-owner:")) return;
-  touch(Date.now(), ch.id);
-  if (!cfg.commands || !m.content?.startsWith("!")) return;
-  const [cmd, ...args] = m.content.slice(1).trim().split(/\s+/);
+  if (m.author.bot || !ch.guild) return;
+  const marked = ch.topic?.startsWith("ticket-owner:");
+  if (marked) touch(Date.now(), ch.id);
+  if (!cfg.commands || !m.content?.trimStart().startsWith("!")) return;
+  const [cmd, ...args] = m.content.trimStart().slice(1).trim().split(/\s+/);
   const action = shortcuts.get(cmd.toLowerCase());
   if (!action) return;
-  const t = db.active(ch.id);
-  if (!t) return;
+  const t = db.active(ch.id) || (marked && (await recover(ch)));
+  if (!t) {
+    if (marked)
+      return ch.send(
+        "Não consegui vincular o ticket. Confira o histórico do canal e o volume do Railway.",
+      );
+    return;
+  }
+  if (!marked) touch(Date.now(), ch.id);
   const respond = (content) =>
     ch.send({ content, allowedMentions: { parse: [] } });
   const team =
@@ -486,7 +551,12 @@ async function cleanup() {
   db.run(db.expireSql, now - 30 * 24 * hour);
 }
 client.once(Events.ClientReady, async () => {
-  console.log("FPS OG · Tickets online", cfg.db);
+  console.log(
+    "FPS OG · Tickets online",
+    cfg.db,
+    "· Comandos !",
+    cfg.commands ? "ativos" : "desativados por TICKET_COMMANDS",
+  );
   for (const t of db.all(
     "SELECT guild,channel FROM tickets WHERE closed IS NULL",
   )) {

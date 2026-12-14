@@ -1,3 +1,4 @@
+delete process.env.TICKET_COMMANDS;
 process.env.TICKET_DB = ":memory:";
 process.env.TICKET_TRANSCRIPTS = "false";
 const test = require("node:test"),
@@ -128,7 +129,7 @@ test("histórico escapa HTML", async () => {
 
 test("atalhos, canal com nome, aviso personalizado, limites e permissões", async () => {
   const { onMessage } = require("./index");
-  cfg.commands = true;
+  assert.equal(cfg.commands, true);
   const i = interaction("new:compras");
   i.user.username = "Vini.FPS";
   await interact(i);
@@ -144,6 +145,22 @@ test("atalhos, canal com nome, aviso personalizado, limites e permissões", asyn
       channel: ch,
       member: { permissions: { has: () => id === "3" } },
     });
+  const old = db.active(ch.id);
+  db.run("DELETE FROM tickets WHERE id=?", old.id);
+  ch.messages.fetch = async () =>
+    new Collection([
+      [
+        "88",
+        {
+          id: "88",
+          author: client.user,
+          content: "<@2>",
+          components: [{ components: [{ customId: "close:" + old.id }] }],
+        },
+      ],
+    ]);
+  assert.match(await msg(" !AJUDA"), /Comandos/);
+  assert.equal(db.active(ch.id).header, "88");
   await msg("!nome invasao", "2");
   assert.equal(ch.name, "compras-vini-fps");
   await msg("!nome Aguardando Cliente");

@@ -19,7 +19,7 @@ O resumo privado permite abrir um canal vinculado em até 24 h com o pedido orig
 
 ## Atalhos no canal do ticket
 
-Ative Message Content Intent no Discord Developer Portal em Bot antes de definir TICKET_COMMANDS=true no Railway. Se os históricos já estiverem ativos, os comandos também ficam ativos, salvo TICKET_COMMANDS=false. Não é necessário ativar históricos.
+Os comandos vêm ativos por padrão. Ative Message Content Intent em Bot no Discord Developer Portal. Para desativar os atalhos, use TICKET_COMMANDS=false. O histórico é opcional.
 
 - Cliente e equipe podem usar !ajuda e !fechar [motivo]. O fechamento por texto é imediato e envia o resumo privado.
 - Equipe pode usar !assumir, !prioridade (alterna alta e normal), !nome novo nome ou !renomear novo nome e !avisar [mensagem]. Avisos têm intervalo de cinco minutos por ticket.
