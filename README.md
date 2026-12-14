@@ -1,4 +1,4 @@
-# FPS OG · Atendimento
+# FpsOG Community · Atendimento
 
 Use Node 22.13+ (recomendado 24), npm ci, npm test e npm start. Uma única instância por banco SQLite.
 

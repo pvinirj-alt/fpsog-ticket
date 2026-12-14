@@ -93,7 +93,7 @@ function panel(g) {
         title: label(g, "support", "Como podemos ajudar?"),
         description:
           "Escolha um assunto e descreva sua dúvida. A equipe vai responder em um canal privado.\n\nSe já tiver um pedido, informe o número.",
-        footer: { text: "FPS OG  •  Um ticket por assunto" },
+        footer: { text: "FpsOG Community  •  Um ticket por assunto" },
       },
     ],
     components: [
@@ -129,7 +129,7 @@ function label(g, name, text) {
 function brand(g, t) {
   const icon_url = g.iconURL?.({ size: 64 });
   return {
-    name: "FPS OG   /   Atendimento #" + t.id,
+    name: "FpsOG Community   /   Atendimento #" + t.id,
     ...(icon_url ? { icon_url } : {}),
   };
 }
@@ -217,7 +217,7 @@ function card(g, t) {
         ],
         footer: {
           text:
-            "FPS OG  •  " +
+            "FpsOG Community  •  " +
             (t.previous
               ? "Retomada de #" + t.previous
               : "Use Encerrar quando a dúvida for resolvida."),
@@ -258,7 +258,7 @@ function receipt(t, who, g) {
           t.owner +
           ">! " +
           (done
-            ? "Obrigado por falar com a FPS OG. Confira o resumo do seu atendimento."
+            ? "Obrigado por falar com a FpsOG Community. Confira o resumo do seu atendimento."
             : "Encerramos a conversa após o período sem resposta. Você ainda pode retomá-la."),
         fields: [
           {
@@ -268,7 +268,7 @@ function receipt(t, who, g) {
           },
           {
             name: label(g, "support", "Atendente"),
-            value: t.agent ? "<@" + t.agent + ">" : "Equipe FPS OG",
+            value: t.agent ? "<@" + t.agent + ">" : "Equipe FpsOG Community",
             inline: true,
           },
           {
@@ -290,7 +290,7 @@ function receipt(t, who, g) {
               ":R>).",
           },
         ],
-        footer: { text: "FPS OG  •  Protocolo #" + t.id },
+        footer: { text: "FpsOG Community  •  Protocolo #" + t.id },
         timestamp: new Date(t.closed).toISOString(),
       },
     ],
@@ -333,7 +333,7 @@ async function history(channel) {
   return {
     name: "historico.html",
     attachment: Buffer.from(
-      "<!doctype html><meta charset=utf-8><title>FPS OG</title><style>body{font:16px system-ui;max-width:800px;margin:auto;white-space:pre-wrap;overflow-wrap:anywhere}</style><h2>FPS OG · Últimas 500 mensagens de texto</h2>" +
+      "<!doctype html><meta charset=utf-8><title>FpsOG Community</title><style>body{font:16px system-ui;max-width:800px;margin:auto;white-space:pre-wrap;overflow-wrap:anywhere}</style><h2>FpsOG Community · Últimas 500 mensagens de texto</h2>" +
         lines.reverse().join(""),
     ),
   };

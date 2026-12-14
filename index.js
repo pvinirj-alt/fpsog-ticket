@@ -657,7 +657,7 @@ async function cleanup() {
 }
 client.once(Events.ClientReady, async () => {
   console.log(
-    "FPS OG · Tickets online",
+    "FpsOG Community · Tickets online",
     cfg.db,
     "· Comandos !",
     cfg.commands ? "ativos" : "desativados por TICKET_COMMANDS",

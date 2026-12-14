@@ -99,7 +99,7 @@ function desk(db, client, log, report) {
                   .join("\n") || "Ainda não há atendimentos resolvidos.",
             },
           ],
-          footer: { text: "FPS OG  •  Atualizado ao abrir o painel" },
+          footer: { text: "FpsOG Community  •  Atualizado ao abrir o painel" },
         },
       ],
     };
