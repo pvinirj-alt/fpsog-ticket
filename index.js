@@ -298,7 +298,7 @@ async function interact(i) {
     i.guild &&
     i.memberPermissions.has(P.ManageGuild)
   )
-    return i.reply(panel(i.guild));
+    return i.reply(panel());
   if (command === "ticket-stats" && !staff(i))
     return reply("Apenas para a equipe.");
   if (command === "ticket-stats" && i.guild && staff(i)) {

@@ -86,7 +86,7 @@ const file = Buffer.from(
 function banner() {
   return { attachment: file, name: "fpsog.png" };
 }
-function panel(g) {
+function panel() {
   const name = "atendimento.gif";
   return {
     flags: MessageFlags.IsComponentsV2,
@@ -108,11 +108,7 @@ function panel(g) {
             type: ComponentType.StringSelect,
             custom_id: "ticket_category_select",
             placeholder: "Selecione o assunto",
-            options: config.categories.map(([value, label, , icon]) => ({
-              value,
-              label,
-              ...emoji(g, icon),
-            })),
+            options: config.categories.map(([value, label]) => ({ value, label })),
           }),
         ],
       },

@@ -58,9 +58,9 @@ const interaction = (customId, channel, owner = "2", isStaff = false) => ({
   editReply: async (s) => s,
   reply: async (s) => s.content,
 });
-test("painel usa apenas emojis locais", () => {
+test("painel exibe assuntos sem emojis", () => {
   g.emojis.cache.set("1", { name: "cart", id: "1" });
-  const p = panel(g);
+  const p = panel();
   const { ContainerBuilder, MessageFlags } = require("discord.js");
   assert.equal(p.flags, MessageFlags.IsComponentsV2);
   assert.equal(p.embeds, undefined);
@@ -68,8 +68,7 @@ test("painel usa apenas emojis locais", () => {
   assert.equal(text.content, "Escolha um assunto e abra seu ticket.");
   const menu = row.components[0];
   assert.deepEqual(menu.options.map(o => o.label), ["Compras", "Suporte", "Parcerias", "Bugs"]);
-  assert.equal(menu.options[0].emoji.id, "1");
-  assert.equal(menu.options[1].emoji, undefined);
+  for (const option of menu.options) assert.equal(option.emoji, undefined);
   assert.equal(gallery.items[0].media.url, "attachment://" + p.files[0].name);
   const gif = require("node:fs").readFileSync(p.files[0].attachment);
   assert.equal(gif.toString("ascii", 0, 6), "GIF89a");
