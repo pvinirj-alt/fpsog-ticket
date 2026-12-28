@@ -273,7 +273,7 @@ async function finish(ch, t, reason, who, i) {
   db.run(
     "UPDATE tickets SET closed=?,resolved=?,reason=? WHERE id=?",
     t.closed,
-    who === "Sistema" ? 0 : 1,
+    1,
     reason,
     t.id,
   );
@@ -617,43 +617,7 @@ client.on(Events.ChannelDelete, (ch) =>
   ),
 );
 async function cleanup() {
-  const now = Date.now();
-  for (const item of db.all(
-    "SELECT id,channel FROM tickets WHERE closed IS NULL AND COALESCE(locked,0)=0 AND last<=? AND (warned IS NULL OR warned<=?) ORDER BY last LIMIT 20",
-    now - 24 * hour,
-    now - 24 * hour,
-  )) {
-    const ch = client.channels.cache.get(item.channel);
-    if (!ch?.guild?.available) continue;
-    await exclusive(item.id, async () => {
-      const t = db.active(ch.id);
-      if (!t || t.locked || t.last > now - 24 * hour) return;
-      const recent =
-        ch.lastMessageId &&
-        Number((BigInt(ch.lastMessageId) >> 22n) + 1420070400000n);
-      if (recent > Math.max(t.last, t.warned || 0)) {
-        touch(recent, ch.id);
-        return;
-      }
-      if (!t.warned) {
-        const msg = await ch.send({
-          content:
-            "<@" +
-            t.owner +
-            "> Ainda precisa de ajuda? Responda aqui nas próximas 24 horas para manter a conversa aberta.",
-          allowedMentions: { users: [t.owner] },
-        });
-        db.run(
-          "UPDATE tickets SET warned=? WHERE id=? AND last=?",
-          msg.createdTimestamp,
-          t.id,
-          t.last,
-        );
-      } else if (t.warned <= now - 24 * hour)
-        await finish(ch, t, "Encerrado por inatividade.", "Sistema");
-    }).catch(report);
-  }
-  db.run(db.expireSql, now - 30 * 24 * hour);
+  db.run(db.expireSql, Date.now() - 30 * 24 * hour);
 }
 client.once(Events.ClientReady, async () => {
   console.log(

@@ -85,11 +85,11 @@ function banner() {
 }
 function panel(g) {
   return {
-    files: [{ attachment: file, name: "fpsog.png" }],
+    files: [{ attachment: __dirname + "/atendimento.gif", name: "atendimento.gif" }],
     embeds: [
       {
         color: 0x161719,
-        image: { url: "attachment://fpsog.png" },
+        image: { url: "attachment://atendimento.gif" },
         title: label(g, "support", "Como podemos ajudar?"),
         description:
           "Escolha um assunto e descreva sua dúvida. A equipe vai responder em um canal privado.\n\nSe já tiver um pedido, informe o número.",
@@ -248,18 +248,12 @@ function receipt(t, who, g) {
         author: brand(g, t),
         image: { url: "attachment://fpsog.png" },
         color: 0x17191c,
-        title: label(
-          g,
-          done ? "success_green" : "pending",
-          done ? "Atendimento concluído" : "Encerrado por inatividade",
-        ),
+        title: label(g, "success_green", "Atendimento concluído"),
         description:
           "Olá, <@" +
           t.owner +
           ">! " +
-          (done
-            ? "Obrigado por falar com a FpsOG Community. Confira o resumo do seu atendimento."
-            : "Encerramos a conversa após o período sem resposta. Você ainda pode retomá-la."),
+          "Obrigado por falar com a FpsOG Community. Confira o resumo do seu atendimento.",
         fields: [
           {
             name: label(g, "ticket", "Assunto"),

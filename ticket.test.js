@@ -63,7 +63,9 @@ test("painel usa apenas emojis locais", () => {
   const p = panel(g);
   assert.equal(p.components[0].components[0].options[0].emoji.id, "1");
   assert.equal(p.components[0].components[0].options[1].emoji, undefined);
-  assert.equal(p.files[0].attachment[0], 137);
+  assert.equal(p.embeds[0].image.url, "attachment://" + p.files[0].name);
+  const gif = require("node:fs").readFileSync(p.files[0].attachment);
+  assert.equal(gif.toString("ascii", 0, 6), "GIF89a");
 });
 test("abertura, exclusão mútua, controle, encerramento, retomada e inatividade", async () => {
   await Promise.all([
@@ -91,11 +93,15 @@ test("abertura, exclusão mútua, controle, encerramento, retomada e inatividade
   });
   await interact(dm("reopen:1"));
   assert.equal(db.ticket(2).previous, 1);
-  db.run("UPDATE tickets SET last=? WHERE id=2", Date.now() - 25 * hour);
+  db.run("UPDATE tickets SET last=? WHERE id=2", Date.now() - 960 * hour);
   await cleanup();
-  assert.ok(db.ticket(2).warned);
+  assert.equal(db.ticket(2).warned, null);
   db.run("UPDATE tickets SET warned=? WHERE id=2", Date.now() - 25 * hour);
   await cleanup();
+  assert.equal(db.ticket(2).closed, null);
+  const reopened = g.channels.cache.last();
+  assert.ok(!reopened.deleted);
+  await interact(interaction("finish:2", reopened));
   assert.ok(db.ticket(2).closed);
   await interact(dm("reopen:1"));
   assert.equal(db.ticket(3), undefined);
