@@ -61,11 +61,27 @@ const interaction = (customId, channel, owner = "2", isStaff = false) => ({
 test("painel usa apenas emojis locais", () => {
   g.emojis.cache.set("1", { name: "cart", id: "1" });
   const p = panel(g);
-  assert.equal(p.components[0].components[0].options[0].emoji.id, "1");
-  assert.equal(p.components[0].components[0].options[1].emoji, undefined);
-  assert.equal(p.embeds[0].image.url, "attachment://" + p.files[0].name);
+  const { ContainerBuilder, MessageFlags } = require("discord.js");
+  assert.equal(p.flags, MessageFlags.IsComponentsV2);
+  assert.equal(p.embeds, undefined);
+  const [gallery, text, row] = new ContainerBuilder(p.components[0]).toJSON().components;
+  assert.equal(text.content, "Escolha um assunto e abra seu ticket.");
+  const menu = row.components[0];
+  assert.deepEqual(menu.options.map(o => o.label), ["Compras", "Suporte", "Parcerias", "Bugs"]);
+  assert.equal(menu.options[0].emoji.id, "1");
+  assert.equal(menu.options[1].emoji, undefined);
+  assert.equal(gallery.items[0].media.url, "attachment://" + p.files[0].name);
   const gif = require("node:fs").readFileSync(p.files[0].attachment);
   assert.equal(gif.toString("ascii", 0, 6), "GIF89a");
+});
+test("categorias antigas mantêm histórico e não aceitam novos pedidos", async () => {
+  for (const id of ["outros", "licenca", "pagamento"]) {
+    assert.ok(require("./support").category(id));
+    assert.equal(await interact(interaction("new:" + id)), "Atualize o painel.");
+    const select = interaction("ticket_category_select");
+    select.values = [id];
+    assert.equal(await interact(select), "Atualize o painel.");
+  }
 });
 test("abertura, exclusão mútua, controle, encerramento, retomada e inatividade", async () => {
   await Promise.all([
@@ -207,7 +223,7 @@ test("atalhos, canal com nome, aviso personalizado, limites e permissões", asyn
 
 test("fila, permissões, repasse, respostas, histórico e indicadores", async () => {
   const { onMessage } = require("./index");
-  await interact(interaction("new:outros"));
+  await interact(interaction("new:parceria"));
   const ch = g.channels.cache.last();
   const changes = [];
   ch.permissionOverwrites = { edit: async (id, opts) => changes.push(opts) };

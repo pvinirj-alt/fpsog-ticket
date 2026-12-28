@@ -9,7 +9,10 @@ function duration(ms) {
 const { DatabaseSync } = require("node:sqlite");
 const config = require("./config");
 const hour = 3600000;
-const category = (value) => config.categories.find((c) => c[0] === value);
+const { MessageFlags, ComponentType } = require("discord.js");
+const activeCategory = (value) => config.categories.find((c) => c[0] === value);
+const category = (value) =>
+  activeCategory(value) || config.legacyCategories.find((c) => c[0] === value);
 function database(path) {
   const db = new DatabaseSync(path);
   db.exec(
@@ -84,30 +87,35 @@ function banner() {
   return { attachment: file, name: "fpsog.png" };
 }
 function panel(g) {
+  const name = "atendimento.gif";
   return {
-    files: [{ attachment: __dirname + "/atendimento.gif", name: "atendimento.gif" }],
-    embeds: [
-      {
-        color: 0x161719,
-        image: { url: "attachment://atendimento.gif" },
-        title: label(g, "support", "Como podemos ajudar?"),
-        description:
-          "Escolha um assunto e descreva sua dúvida. A equipe vai responder em um canal privado.\n\nSe já tiver um pedido, informe o número.",
-        footer: { text: "FpsOG Community  •  Um ticket por assunto" },
-      },
-    ],
+    flags: MessageFlags.IsComponentsV2,
+    files: [{ attachment: __dirname + "/" + name, name }],
     components: [
-      row({
-        type: 3,
-        custom_id: "ticket_category_select",
-        placeholder: "Selecione o assunto",
-        options: config.categories.map(([value, label, description, name]) => ({
-          value,
-          label,
-          description,
-          ...emoji(g, name),
-        })),
-      }),
+      {
+        type: ComponentType.Container,
+        accent_color: 0xe8e8e8,
+        components: [
+          {
+            type: ComponentType.MediaGallery,
+            items: [{ media: { url: "attachment://" + name }, description: "Atendimento FpsOG Community" }],
+          },
+          {
+            type: ComponentType.TextDisplay,
+            content: "Escolha um assunto e abra seu ticket.",
+          },
+          row({
+            type: ComponentType.StringSelect,
+            custom_id: "ticket_category_select",
+            placeholder: "Selecione o assunto",
+            options: config.categories.map(([value, label, , icon]) => ({
+              value,
+              label,
+              ...emoji(g, icon),
+            })),
+          }),
+        ],
+      },
     ],
   };
 }
@@ -342,6 +350,7 @@ module.exports = {
   label,
   hour,
   category,
+  activeCategory,
   database,
   row,
   button,

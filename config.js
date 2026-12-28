@@ -13,11 +13,13 @@ module.exports = {
     ),
   categories: [
     ["compras", "Compras", "Dúvidas sobre produtos e pedidos", "cart"],
-    ["suporte", "Suporte técnico", "Ajuda com um problema técnico", "support"],
+    ["suporte", "Suporte", "Ajuda com um problema técnico", "support"],
+    ["parceria", "Parcerias", "Envie sua proposta", "shop"],
+    ["bugs", "Bugs", "Conte o que aconteceu", "settings"],
+  ],
+  legacyCategories: [
     ["licenca", "Licenças", "Ativação e validade", "key"],
     ["pagamento", "Pagamentos", "Pix e confirmação de pagamento", "pix"],
-    ["parceria", "Parcerias", "Envie sua proposta", "shop"],
-    ["bugs", "Reportar um bug", "Conte o que aconteceu", "settings"],
     ["outros", "Outros assuntos", "Fale com a equipe", "ticket"],
   ],
 };

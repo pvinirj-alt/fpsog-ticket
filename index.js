@@ -18,6 +18,7 @@ const {
   label,
   hour,
   category,
+  activeCategory,
   database,
   row,
   form,
@@ -304,11 +305,12 @@ async function interact(i) {
     return i.reply({ ...privateReply, ...desk.dashboard(i.guild) });
   }
   if (action === "ticket_category_select" && i.guild) {
-    const c = category(i.values[0]);
+    const c = activeCategory(i.values[0]);
     if (!c) return reply("Atualize o painel.");
     return i.showModal(form("new:" + c[0], c[1], "Como podemos ajudar?", 900));
   }
-  if (action === "new" && i.guild && i.isModalSubmit() && category(id)) {
+  if (action === "new" && i.guild && i.isModalSubmit()) {
+    if (!activeCategory(id)) return reply("Atualize o painel.");
     const request = i.fields.getTextInputValue("answer").trim();
     if (!request) return reply("Descreva o assunto.");
     await i.deferReply(privateReply);
